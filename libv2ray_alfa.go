@@ -98,14 +98,18 @@ func (x *CoreController) StartLoopSecureAlfa(scaffold string, encConfig string, 
 
 	setEnvVariable(tunFdKey, strconv.Itoa(int(tunFd)))
 
-	x.coreMutex.Lock()
-	defer x.coreMutex.Unlock()
-
-	if x.IsRunning {
+	// x.coreMutex.Lock()
+	// defer x.coreMutex.Unlock()
+	//
+	// if x.IsRunning {
+	// The 26.12 wrapper keeps its lock and its running state to itself:
+	// StartLoop takes the lock, repeats this check and starts the core.
+	if x.GetIsRunning() {
 		log.Println("Core is already running")
 		return nil
 	}
-	return x.doStartLoop(full)
+	// return x.doStartLoop(full)
+	return x.StartLoop(full, tunFd)
 }
 
 // OpenExitSecure is the encrypted twin of OpenExit for the ALFA key-server.

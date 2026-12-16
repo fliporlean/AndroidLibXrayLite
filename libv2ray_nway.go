@@ -110,14 +110,18 @@ func (x *CoreController) StartLoopSecure(encConfig string, filesDir string, uuid
 	// Same lifecycle as StartLoop, so behaviour past this point is identical.
 	setEnvVariable(tunFdKey, strconv.Itoa(int(tunFd)))
 
-	x.coreMutex.Lock()
-	defer x.coreMutex.Unlock()
-
-	if x.IsRunning {
+	// x.coreMutex.Lock()
+	// defer x.coreMutex.Unlock()
+	//
+	// if x.IsRunning {
+	// The 26.12 wrapper keeps its lock and its running state to itself:
+	// StartLoop takes the lock, repeats this check and starts the core.
+	if x.GetIsRunning() {
 		log.Println("Core is already running")
 		return nil
 	}
-	return x.doStartLoop(full)
+	// return x.doStartLoop(full)
+	return x.StartLoop(full, tunFd)
 }
 
 // nwayDecrypt calls libEncryption.so's nway_decrypt_config. Returns "" on any
