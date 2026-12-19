@@ -190,7 +190,9 @@ func nwayAdopt(cfg map[string]interface{}) error {
 		if !ok {
 			continue
 		}
-		if nwayInt(in["port"], -1) != nwaySocksPort {
+		// if nwayInt(in["port"], -1) != nwaySocksPort {
+		// (changed) the port is the app's to name; see libv2ray_inbound_port.go
+		if nwayInt(in["port"], -1) != nwaySocksPortNow() {
 			continue
 		}
 		proto, _ := in["protocol"].(string)
@@ -205,7 +207,8 @@ func nwayAdopt(cfg map[string]interface{}) error {
 			cfg["inbounds"] = inbounds
 			return nil
 		}
-		return fmt.Errorf("config already has a %s inbound on port %d", proto, nwaySocksPort)
+		// return fmt.Errorf("config already has a %s inbound on port %d", proto, nwaySocksPort)
+		return fmt.Errorf("config already has a %s inbound on port %d", proto, nwaySocksPortNow()) // (changed)
 	}
 
 	inbounds = append(inbounds, nwaySocksInbound())
@@ -218,7 +221,8 @@ func nwaySocksInbound() map[string]interface{} {
 	return map[string]interface{}{
 		"tag":      nwaySocksInTag,
 		"listen":   nwayLoopback,
-		"port":     nwaySocksPort,
+		// "port":     nwaySocksPort,
+		"port":     nwaySocksPortNow(), // (changed) see libv2ray_inbound_port.go
 		"protocol": "socks",
 		"settings": map[string]interface{}{
 			"auth": "noauth",
