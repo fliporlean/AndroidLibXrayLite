@@ -12,14 +12,12 @@ import (
 	"sync/atomic"
 
 	"github.com/xtls/xray-core/app/router"
+	"github.com/xtls/xray-core/common/log"
 	"github.com/xtls/xray-core/common/serial"
 	core "github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/inbound"
-	"github.com/xtls/xray-core/features/outbound"
-	"github.com/xtls/xray-core/features/routing"
 	json_reader "github.com/xtls/xray-core/infra/conf/json"
 	coreserial "github.com/xtls/xray-core/infra/conf/serial"
-	"github.com/xtls/xray-core/proxy/blackhole"
+	"github.com/xtls/xray-core/proxy/freedom"
 )
 
 // Xray runs at most one instance per process (core/xray.go: "At any time, there must be at most one
@@ -125,11 +123,16 @@ func acquireDelayInstance(config *core.Config) (*core.Instance, error) {
 			}
 		}
 		apps = append(apps, serial.ToTypedMessage(&router.Config{}))
+		blockAll := &freedom.Config{Firewall: []*freedom.FirewallConfig{{
+			Action:   freedom.RuleAction_Block,
+			Delay:    &freedom.Range{},
+			LogLevel: log.Severity_Unknown.Enum(),
+		}}}
 		inst, err := core.New(&core.Config{
 			App: apps,
 			Outbound: []*core.OutboundHandlerConfig{{
 				Tag:           delayDefaultTag,
-				ProxySettings: serial.ToTypedMessage(&blackhole.Config{}),
+				ProxySettings: serial.ToTypedMessage(blockAll),
 			}},
 		})
 		if err != nil {
@@ -160,7 +163,7 @@ func releaseDelayInstance() {
 // addDelayOutbounds adds the outbounds of a measurement to the shared instance. The returned function
 // removes and closes those it added, also after an error.
 func addDelayOutbounds(inst *core.Instance, configs []*core.OutboundHandlerConfig) (func(), error) {
-	outbounds := inst.GetFeature(outbound.ManagerType()).(outbound.Manager)
+	outbounds := inst.OutboundManager()
 	remove := func() {
 		for _, config := range configs {
 			if handler := outbounds.GetHandler(config.Tag); handler != nil {
@@ -219,7 +222,8 @@ func OpenExit(config string) (int64, error) {
 	if err != nil {
 		return -1, fmt.Errorf("outbound load error: %w", err)
 	}
-	loaded, err := coreserial.LoadJSONConfig(strings.NewReader(outbounds))
+	// A config written for the 26.11 core is rewritten for this one first; see libv2ray_legacy_config.go.
+	loaded, err := coreserial.LoadJSONConfig(strings.NewReader(upgradeLegacyConfig(outbounds)))
 	if err != nil {
 		return -1, fmt.Errorf("config load error: %w", err)
 	}
@@ -266,15 +270,12 @@ func addExitInbound(inst *core.Instance) error {
 	if rules == nil {
 		return errors.New("the exit has no routing")
 	}
-	routes := inst.GetFeature(routing.RouterType()).(routing.Router)
+	routes := inst.Router()
 	if err := routes.AddRule(rules, true); err != nil {
 		return err
 	}
 	if err := core.AddInboundHandler(inst, config.Inbound[0]); err != nil {
-		// Xray keeps an inbound that did not start, such as one whose port was taken meanwhile, under
-		// its tag; left there, it would refuse the inbound of every later exit of the instance.
-		inbounds := inst.GetFeature(inbound.ManagerType()).(inbound.Manager)
-		inbounds.RemoveHandler(context.Background(), exitInboundTag)
+		// Xray drops an inbound that did not start, such as one whose port was taken meanwhile.
 		routes.RemoveRule(exitRuleTag)
 		return err
 	}

@@ -110,14 +110,18 @@ func (x *CoreController) StartLoopSecure(encConfig string, filesDir string, uuid
 	// Same lifecycle as StartLoop, so behaviour past this point is identical.
 	setEnvVariable(tunFdKey, strconv.Itoa(int(tunFd)))
 
-	x.coreMutex.Lock()
-	defer x.coreMutex.Unlock()
-
-	if x.IsRunning {
+	// x.coreMutex.Lock()
+	// defer x.coreMutex.Unlock()
+	//
+	// if x.IsRunning {
+	// The 26.12 wrapper keeps its lock and its running state to itself:
+	// StartLoop takes the lock, repeats this check and starts the core.
+	if x.GetIsRunning() {
 		log.Println("Core is already running")
 		return nil
 	}
-	return x.doStartLoop(full)
+	// return x.doStartLoop(full)
+	return x.StartLoop(full, tunFd)
 }
 
 // nwayDecrypt calls libEncryption.so's nway_decrypt_config. Returns "" on any
@@ -154,7 +158,13 @@ func nwayBuildAuto(raw string, enableStats bool) (string, error) {
 		return "", errors.New("empty config")
 	}
 	if !strings.HasPrefix(t, "{") {
-		return "", errors.New("link form not supported yet (phase 2)")
+		// return "", errors.New("link form not supported yet (phase 2)")
+		// Phase 2: a share link becomes a whole config here; see libv2ray_nway_link.go.
+		fromLink, err := nwayFromLink(t)
+		if err != nil {
+			return "", err
+		}
+		t = fromLink
 	}
 
 	var cfg map[string]interface{}
