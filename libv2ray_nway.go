@@ -211,6 +211,33 @@ func nwayAdopt(cfg map[string]interface{}) error {
 		return fmt.Errorf("config already has a %s inbound on port %d", proto, nwaySocksPortNow()) // (changed)
 	}
 
+	// (added) No inbound on the app's port. If the config has its own SOCKS
+	// inbound under the tag the module uses, that one is MOVED to the app's
+	// port rather than a second one added beside it: two inbounds with one
+	// tag stop Xray at start ("existing tag found: socks-in"). The port the
+	// app names wins, because tun2socks dials it; the rest of that inbound,
+	// and every rule that names its tag, is left as the config wrote it.
+	for _, it := range inbounds {
+		in, ok := it.(map[string]interface{})
+		if !ok || nwayStr(in, "tag") != nwaySocksInTag {
+			continue
+		}
+		proto, _ := in["protocol"].(string)
+		if proto != "socks" && proto != "mixed" {
+			return fmt.Errorf("config already has a %s inbound tagged %s", proto, nwaySocksInTag)
+		}
+		in["port"] = nwaySocksPortNow()
+		in["listen"] = nwayLoopback
+		settings, ok := in["settings"].(map[string]interface{})
+		if !ok || settings == nil {
+			settings = map[string]interface{}{}
+			in["settings"] = settings
+		}
+		settings["udp"] = true
+		cfg["inbounds"] = inbounds
+		return nil
+	}
+
 	inbounds = append(inbounds, nwaySocksInbound())
 	cfg["inbounds"] = inbounds
 	return nil
