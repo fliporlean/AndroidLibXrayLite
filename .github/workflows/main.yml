@@ -49,7 +49,7 @@ jobs:
 
     - name: Build
       run: |
-         git clone https://github.com/fliporlean/xray-core xray-core && git -C xray-core checkout 7f80fe27fd5b626674c04ce6caf3a821002b00f1
+         git clone https://github.com/fliporlean/xray-core xray-core && git -C xray-core checkout b47b4d535beba0e0e4afbf10f52968e1e64bcc5b
          mkdir -p assets data
          bash gen_assets.sh download
          cp -v data/*.dat assets/
